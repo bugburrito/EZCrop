@@ -69,4 +69,6 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation.core)
     implementation(libs.kotlinx.coroutines.core)
+
+    testImplementation(libs.junit)
 }

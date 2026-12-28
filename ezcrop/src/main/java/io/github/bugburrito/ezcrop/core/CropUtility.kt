@@ -8,8 +8,8 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.IntSize
@@ -19,6 +19,41 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/** Zoom of the image and position of its top-left corner inside `EZCrop`. */
+internal data class Framing(val scale: Float, val offset: Offset)
+
+/**
+ * The framing an image is first shown with: [area] (in image pixels) put into [frame], or the
+ * image centered at [minScale] if there is no usable area. An area that doesn't fit the frame's
+ * shape, the zoom limits or the image is clamped, so the frame is always filled.
+ */
+internal fun computeInitialFraming(
+    area: CropArea?,
+    frame: Rect,
+    imageSize: IntSize,
+    minScale: Float,
+    maxScale: Float,
+): Framing {
+    if (area == null || area.width <= 0 || area.height <= 0 ||
+        frame.width <= 0f || frame.height <= 0f
+    ) {
+        return Framing(
+            minScale,
+            Offset(
+                x = frame.center.x - (imageSize.width * minScale) / 2f,
+                y = frame.center.y - (imageSize.height * minScale) / 2f
+            )
+        )
+    }
+    val scale = frame.width / area.width
+    val offset = Offset(frame.left - area.left * scale, frame.top - area.top * scale)
+    val targetScale = scale.coerceIn(minScale, maxScale)
+    return Framing(
+        targetScale,
+        computeTargetOffset(offset, frame.topLeft, frame.bottomRight, scale, targetScale, imageSize)
+    )
+}
 
 internal fun computeTargetOffset(
     currentOffset: Offset,
@@ -171,14 +206,14 @@ internal fun computeEffectiveZoom(
 }
 
 internal fun computeSafeImageCropArea(
-    imageBitmap: ImageBitmap,
+    imageSize: IntSize,
     scale: Float,
     offset: Offset,
     cropArea: CropAreaF,
 ): CropArea {
     if (scale <= 0.00001f) {
         // prevent division by zero
-        return CropArea(0, 0, imageBitmap.width, imageBitmap.height)
+        return CropArea(0, 0, imageSize.width, imageSize.height)
     }
 
     val idealLeftInOriginal = (cropArea.left - offset.x) / scale
@@ -186,8 +221,8 @@ internal fun computeSafeImageCropArea(
     val idealWidthInOriginal = cropArea.width / scale
     val idealHeightInOriginal = cropArea.height / scale
 
-    val originalImageWidthF = imageBitmap.width.toFloat()
-    val originalImageHeightF = imageBitmap.height.toFloat()
+    val originalImageWidthF = imageSize.width.toFloat()
+    val originalImageHeightF = imageSize.height.toFloat()
 
     // Clamp the starting position (top-left)
     val clampedLeftInOriginal = idealLeftInOriginal.coerceIn(0f, originalImageWidthF)

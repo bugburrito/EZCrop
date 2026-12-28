@@ -85,11 +85,12 @@ import kotlin.math.roundToInt
  *
  * ### State
  *
- * Pan aind zoom are kept nside `EZCrop` and survive recomposition, but not Activity
- * recreation (e.g. a configuration change). When [cropShape], the available size or
- * [imageBitmap] changes, the current pan and zoom are kept and only adjusted as far as needed
- * to keep the frame filled. To start over with the initial framing for a new image, wrap the
- * call in `key(imageBitmap) { ... }`.
+ * Pan and zoom are kept inside `EZCrop` and survive recomposition, but not Activity
+ * recreation (e.g. a configuration change). To keep the selection across it, hold on to the
+ * reported [CropArea] somewhere that survives, such as a `ViewModel`, and pass it back as
+ * [initialCropArea]. When [cropShape], the available size or [imageBitmap] changes, the current
+ * pan and zoom are kept and only adjusted as far as needed to keep the frame filled. To start
+ * over with the initial framing for a new image, wrap the call in `key(imageBitmap) { ... }`.
  *
  * @param modifier Modifier for the whole composable. Must result in a bounded size; see
  * "Layout" above.
@@ -103,6 +104,12 @@ import kotlin.math.roundToInt
  * `CropBorder(width = 0.dp)` for none.
  * @param shadow Elevation shadow cast by the crop frame. Pass `CropShadow(elevation = 0.dp)`
  * for none.
+ * @param initialCropArea The area, in pixels of [imageBitmap], to show in the frame instead of
+ * the initial framing, typically one reported earlier. Read once when an image is first shown;
+ * later changes are ignored. The area's left and top edge go to the frame's, and its width sets
+ * the zoom. An area of another shape than the frame, beyond the zoom limits or reaching outside
+ * the image is adjusted as far as needed to keep the frame filled. `null` or an empty area gives
+ * the initial framing described under "Gestures".
  * @param onCropAreaChanged Invoked with the currently selected area, in pixels of
  * [imageBitmap]. It is invoked once when an image is first shown, again whenever
  * [imageBitmap], [cropShape] or the available size changes, and at the end of every pan or
@@ -117,6 +124,7 @@ fun EZCrop(
     background: Brush = SolidColor(Color.Black),
     border: CropBorder = CropBorder(),
     shadow: CropShadow = CropShadow(),
+    initialCropArea: CropArea? = null,
     onCropAreaChanged: (crop: CropArea) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier) {
@@ -173,6 +181,7 @@ fun EZCrop(
                 imageBitmap = imageBitmap,
                 cropRect = cropRect,
                 modifier = frameModifier,
+                initialCropArea = initialCropArea,
                 onCropAreaChanged = onCropAreaChanged,
             )
         } else {
@@ -190,6 +199,7 @@ private fun InteractiveImage(
     imageBitmap: ImageBitmap,
     cropRect: Rect,
     modifier: Modifier,
+    initialCropArea: CropArea?,
     onCropAreaChanged: (crop: CropArea) -> Unit,
 ) {
     val minOffset = cropRect.topLeft
@@ -200,15 +210,18 @@ private fun InteractiveImage(
     )
     val maxScale = minScale * 5
 
-    val viewportCenterX = minOffset.x + (maxOffset.x - minOffset.x) / 2f
-    val viewportCenterY = minOffset.y + (maxOffset.y - minOffset.y) / 2f
-    val initialOffset = Offset(
-        x = viewportCenterX - (imageBitmap.width * minScale) / 2f,
-        y = viewportCenterY - (imageBitmap.height * minScale) / 2f
-    )
+    val initialFraming = remember {
+        computeInitialFraming(
+            initialCropArea,
+            cropRect,
+            IntSize(imageBitmap.width, imageBitmap.height),
+            minScale,
+            maxScale
+        )
+    }
 
-    val animatableOffset = remember { Animatable(initialOffset, Offset.VectorConverter) }
-    val animatableScale = remember { Animatable(minScale) }
+    val animatableOffset = remember { Animatable(initialFraming.offset, Offset.VectorConverter) }
+    val animatableScale = remember { Animatable(initialFraming.scale) }
 
     fun reportCropArea(offset: Offset, scale: Float) {
         if (cropRect.width <= 0f || cropRect.height <= 0f) {
@@ -217,7 +230,7 @@ private fun InteractiveImage(
         }
         onCropAreaChanged(
             computeSafeImageCropArea(
-                imageBitmap,
+                IntSize(imageBitmap.width, imageBitmap.height),
                 scale,
                 offset,
                 CropAreaF(cropRect.left, cropRect.top, cropRect.width, cropRect.height)

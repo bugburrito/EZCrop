@@ -13,7 +13,7 @@ iconsExtended = "1.7.8"
 kotlinxCoroutines = "1.10.2"
 lifecycle = "2.10.0"
 mavenPublish = "0.37.0"
-ezcrop = "0.1.0"
+ezcrop = "0.2.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

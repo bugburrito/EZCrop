@@ -16,7 +16,7 @@ rubber band and snap back into place, and whatever ends up inside the frame is t
 
 ```kotlin
 dependencies {
-    implementation("io.github.bugburrito:ezcrop:0.1.0")
+    implementation("io.github.bugburrito:ezcrop:0.2.0")
 }
 ```
 
@@ -90,10 +90,25 @@ and crop the original once the user confirms.
 
 ### State
 
-Pan and zoom live inside `EZCrop`. They survive recomposition, but not Activity recreation. When
-the image, shape or size changes, the current pan and zoom are kept and only adjusted as far as
-needed to keep the frame filled. To start over with the initial framing for a new image, wrap
-the call in `key(imageBitmap) { ... }`.
+Pan and zoom live inside `EZCrop`. They survive recomposition, but not Activity recreation. To
+keep the selection across it, hold the reported `CropArea` somewhere that survives, such as a
+`ViewModel`, and pass it back as `initialCropArea`:
+
+```kotlin
+EZCrop(
+    imageBitmap = imageBitmap,
+    initialCropArea = viewModel.cropArea,
+    onCropAreaChanged = { viewModel.cropArea = it },
+)
+```
+
+It is read once when an image is first shown. Start with `null`, not with the whole image, which
+would be taken as a framing. An area that doesn't fit the frame's shape, the zoom limits or the
+image is adjusted as far as needed to keep the frame filled.
+
+When the image, shape or size changes, the current pan and zoom are kept and only adjusted as
+far as needed to keep the frame filled. To start over with the initial framing for a new image,
+wrap the call in `key(imageBitmap) { ... }`.
 
 ## Limitations
 
